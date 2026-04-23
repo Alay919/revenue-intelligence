@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Revenue Intelligence Dashboard</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #0b0f1a;
+      --panel: #111827;
+      --border: #1e2d40;
+      --accent: #00e5ff;
+      --green: #00ff9d;
+      --amber: #ffb300;
+      --red: #ff4d6d;
+      --purple: #bf5af2;
+      --text: #e2e8f0;
+      --muted: #64748b;
+    }
+    body { background: var(--bg); color: var(--text); font-family: 'DM Sans', sans-serif; padding: 28px 32px; min-height: 100vh; }
+    ::-webkit-scrollbar { width: 4px; } ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+    /* Header */
+    .header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 32px; flex-wrap: wrap; gap: 12px; }
+    .title { font-family: 'Syne', sans-serif; font-size: 28px; font-weight: 800; background: linear-gradient(90deg, var(--accent), var(--green)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .subtitle { color: var(--muted); font-size: 13px; margin-top: 4px; }
+    .header-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+
+    /* Buttons */
+    button { cursor: pointer; transition: opacity .15s, transform .1s; font-family: 'DM Sans', sans-serif; }
+    button:hover { opacity: .85; } button:active { transform: scale(.97); }
+    .btn-primary { background: var(--accent); color: var(--bg); padding: 8px 16px; border-radius: 8px; font-weight: 600; font-size: 12px; border: none; }
+    .btn-secondary { background: transparent; border: 1px solid var(--border); color: var(--muted); padding: 8px 14px; border-radius: 8px; font-size: 12px; }
+    .btn-filter { padding: 4px 12px; border-radius: 20px; font-size: 11px; font-weight: 600; border: 1px solid var(--border); background: transparent; color: var(--muted); }
+    .btn-filter.active-accent { border-color: var(--accent); background: rgba(0,229,255,.12); color: var(--accent); }
+    .btn-filter.active-green { border-color: var(--green); background: rgba(0,255,157,.12); color: var(--green); }
+
+    /* Import msg */
+    .import-msg { font-size: 12px; padding: 6px 12px; border-radius: 6px; }
+    .import-msg.ok { background: rgba(0,255,157,.1); color: var(--green); border: 1px solid rgba(0,255,157,.3); }
+    .import-msg.err { background: rgba(255,77,109,.1); color: var(--red); border: 1px solid rgba(255,77,109,.3); }
+
+    /* KPI Grid */
+    .kpi-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 16px; margin-bottom: 28px; }
+    .kpi-card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 20px 24px; position: relative; overflow: hidden; }
+    .kpi-bar { position: absolute; top: 0; left: 0; right: 0; height: 3px; }
+    .kpi-label { font-size: 11px; color: var(--muted); letter-spacing: 1.5px; text-transform: uppercase; margin-bottom: 6px; }
+    .kpi-value { font-family: 'Syne', sans-serif; font-size: 26px; font-weight: 700; color: var(--text); line-height: 1; }
+    .kpi-delta { margin-top: 8px; font-size: 12px; }
+    .kpi-delta.up { color: var(--green); } .kpi-delta.down { color: var(--red); }
+
+    /* Charts Row */
+    .charts-row { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; margin-bottom: 16px; }
+    .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 20px 24px; }
+    .panel-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 8px; }
+    .section-title { font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+    .section-title::before { content: ''; width: 20px; height: 2px; background: var(--accent); display: inline-block; }
+    .toggle-btns { display: flex; gap: 6px; }
+    canvas { max-height: 220px; }
+
+    /* Region list */
+    .region-list { display: flex; flex-direction: column; gap: 7px; margin-top: 8px; }
+    .region-row { display: flex; justify-content: space-between; font-size: 12px; }
+    .region-dot { width: 8px; height: 8px; border-radius: 2px; display: inline-block; margin-right: 6px; }
+    .region-name { color: var(--muted); display: flex; align-items: center; }
+    .region-val { color: var(--text); font-weight: 600; }
+
+    /* Bar chart panel */
+    .bar-panel { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 20px 24px; margin-bottom: 16px; }
+
+    /* Table */
+    .table-panel { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 20px 24px; }
+    .table-controls { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 10px; }
+    .filter-row { display: flex; gap: 6px; flex-wrap: wrap; }
+    select { background: #1a2235; border: 1px solid var(--border); color: var(--muted); padding: 4px 10px; border-radius: 8px; font-size: 12px; font-family: 'DM Sans', sans-serif; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th { padding: 8px 12px; text-align: left; color: var(--muted); font-weight: 600; font-size: 11px; letter-spacing: 1px; border-bottom: 1px solid var(--border); }
+    td { padding: 12px 12px; border-bottom: 1px solid rgba(30,45,64,.4); }
+    tr:hover td { background: rgba(255,255,255,.03); }
+    .rank { color: var(--muted); font-weight: 700; }
+    .prod-name { font-weight: 600; color: var(--text); }
+    .badge { padding: 2px 8px; border-radius: 20px; font-size: 11px; }
+    .badge-elec { background: rgba(0,229,255,.15); color: var(--accent); }
+    .badge-furn { background: rgba(255,179,0,.15); color: var(--amber); }
+    .revenue-val { color: var(--green); font-weight: 700; }
+    .margin-wrap { display: flex; align-items: center; gap: 8px; }
+    .margin-track { width: 60px; height: 4px; background: var(--border); border-radius: 2px; }
+    .margin-fill { height: 100%; border-radius: 2px; }
+
+    /* Footer */
+    .footer { margin-top: 20px; text-align: center; color: var(--muted); font-size: 11px; }
+
+    @media (max-width: 900px) {
+      .kpi-grid { grid-template-columns: repeat(2,1fr); }
+      .charts-row { grid-template-columns: 1fr; }
+      body { padding: 16px; }
+    }
+    @media (max-width: 500px) {
+      .kpi-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="header">
+  <div>
+    <div class="title">REVENUE INTELLIGENCE</div>
+    <div class="subtitle">Sales &amp; Performance Analytics · FY 2024</div>
+  </div>
+  <div class="header-actions">
+    <div id="importMsg" style="display:none"></div>
+    <button class="btn-secondary" onclick="downloadSampleCSV()">↓ Sample CSV</button>
+    <button class="btn-primary" onclick="document.getElementById('fileInput').click()">⬆ Import CSV</button>
+    <input type="file" id="fileInput" accept=".csv,.txt" style="display:none" onchange="handleFile(event)" />
+  </div>
+</div>
+
+<!-- KPI Cards -->
+<div class="kpi-grid" id="kpiGrid"></div>
+
+<!-- Charts Row -->
+<div class="charts-row">
+  <div class="panel">
+    <div class="panel-header">
+      <div class="section-title">Revenue &amp; Orders Trend</div>
+      <div class="toggle-btns">
+        <button class="btn-filter active-accent" onclick="switchChart('revenue',this)">Revenue</button>
+        <button class="btn-filter" onclick="switchChart('orders',this)">Orders</button>
+        <button class="btn-filter" onclick="switchChart('returns',this)">Returns</button>
+      </div>
+    </div>
+    <canvas id="areaChart"></canvas>
+  </div>
+  <div class="panel">
+    <div class="section-title" style="margin-bottom:12px">Revenue by Region</div>
+    <canvas id="pieChart" style="max-height:160px"></canvas>
+    <div class="region-list" id="regionList"></div>
+  </div>
+</div>
+
+<!-- Bar Chart -->
+<div class="bar-panel">
+  <div class="section-title" style="margin-bottom:14px">Monthly Revenue Comparison</div>
+  <canvas id="barChart" style="max-height:160px"></canvas>
+</div>
+
+<!-- Product Table -->
+<div class="table-panel">
+  <div class="table-controls">
+    <div class="section-title">Top Products</div>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <div class="filter-row" id="catFilters"></div>
+      <select id="sortSelect" onchange="renderTable()">
+        <option value="revenue">Sort: Revenue</option>
+        <option value="sales">Sort: Units Sold</option>
+        <option value="margin">Sort: Margin %</option>
+      </select>
+    </div>
+  </div>
+  <div style="overflow-x:auto">
+    <table>
+      <thead>
+        <tr><th>#</th><th>Product</th><th>Category</th><th>Units Sold</th><th>Revenue</th><th>Margin</th></tr>
+      </thead>
+      <tbody id="productTbody"></tbody>
+    </table>
+  </div>
+</div>
+
+<div class="footer">Revenue Intelligence Dashboard · Import a CSV to replace demo data · Sample CSV available above</div>
+
+<script>
+// ── Data ─────────────────────────────────────────────────────────────────────
+let monthly = [
+  {month:"Jan",revenue:142000,orders:1120,returns:54},
+  {month:"Feb",revenue:163000,orders:1280,returns:61},
+  {month:"Mar",revenue:155000,orders:1210,returns:49},
+  {month:"Apr",revenue:189000,orders:1490,returns:72},
+  {month:"May",revenue:212000,orders:1670,returns:80},
+  {month:"Jun",revenue:198000,orders:1560,returns:66},
+  {month:"Jul",revenue:225000,orders:1780,returns:91},
+  {month:"Aug",revenue:241000,orders:1900,returns:85},
+  {month:"Sep",revenue:230000,orders:1820,returns:78},
+  {month:"Oct",revenue:267000,orders:2100,returns:97},
+  {month:"Nov",revenue:310000,orders:2450,returns:112},
+  {month:"Dec",revenue:354000,orders:2790,returns:134},
+];
+
+let products = [
+  {name:"Laptop Pro X1",category:"Electronics",sales:4820,revenue:6732000,margin:28},
+  {name:"Wireless Headset",category:"Electronics",sales:8910,revenue:1336500,margin:42},
+  {name:"Office Chair Ultra",category:"Furniture",sales:2340,revenue:1053000,margin:35},
+  {name:"Standing Desk",category:"Furniture",sales:1890,revenue:1323000,margin:31},
+  {name:'4K Monitor 27"',category:"Electronics",sales:3210,revenue:2247000,margin:26},
+  {name:"Mechanical Keyboard",category:"Electronics",sales:6540,revenue:784800,margin:48},
+  {name:"Ergonomic Mouse",category:"Electronics",sales:9120,revenue:639400,margin:52},
+  {name:"Bookshelf Oak",category:"Furniture",sales:1240,revenue:434000,margin:38},
+];
+
+const regions = [
+  {region:"North America",value:42},
+  {region:"Europe",value:28},
+  {region:"Asia Pacific",value:18},
+  {region:"Latin America",value:8},
+  {region:"Middle East",value:4},
+];
+
+const PIE_COLORS = ["#00e5ff","#00ff9d","#ffb300","#bf5af2","#ff4d6d"];
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+const fmt = n => n>=1e6?`$${(n/1e6).toFixed(2)}M`:n>=1e3?`$${(n/1e3).toFixed(1)}K`:`$${n}`;
+const fmtN = n => n>=1e3?`${(n/1e3).toFixed(1)}K`:String(n);
+
+// ── KPIs ──────────────────────────────────────────────────────────────────────
+function renderKPIs() {
+  const totalRev = monthly.reduce((s,m)=>s+m.revenue,0);
+  const totalOrd = monthly.reduce((s,m)=>s+m.orders,0);
+  const aov = (totalRev/totalOrd).toFixed(0);
+  const totalRet = monthly.reduce((s,m)=>s+m.returns,0);
+  const retRate = ((totalRet/totalOrd)*100).toFixed(1);
+
+  const cards = [
+    {label:"Total Revenue",value:fmt(totalRev),delta:18.4,color:"#00e5ff",icon:"💰",up:true},
+    {label:"Total Orders",value:fmtN(totalOrd),delta:12.7,color:"#00ff9d",icon:"🛒",up:true},
+    {label:"Avg Order Value",value:`$${aov}`,delta:5.1,color:"#ffb300",icon:"📦",up:true},
+    {label:"Return Rate",value:`${retRate}%`,delta:2.3,color:"#ff4d6d",icon:"↩",up:false},
+  ];
+
+  document.getElementById("kpiGrid").innerHTML = cards.map(c=>`
+    <div class="kpi-card" style="box-shadow:0 0 24px ${c.color}18">
+      <div class="kpi-bar" style="background:linear-gradient(90deg,${c.color},transparent)"></div>
+      <div class="kpi-label">${c.icon} ${c.label}</div>
+      <div class="kpi-value">${c.value}</div>
+      <div class="kpi-delta ${c.up?'up':'down'}">${c.up?'▲':'▼'} ${c.delta}% vs last period</div>
+    </div>
+  `).join('');
+}
+
+// ── Charts ────────────────────────────────────────────────────────────────────
+let areaChart, barChart, pieChart;
+let activeMetric = 'revenue';
+
+const chartDefaults = {
+  responsive: true, maintainAspectRatio: true,
+  plugins: { legend: { display: false }, tooltip: {
+    backgroundColor: "#1a2235", borderColor: "#1e2d40", borderWidth: 1,
+    titleColor: "#64748b", bodyColor: "#e2e8f0", padding: 10,
+  }},
+  scales: {
+    x: { grid: { color: "#1e2d40" }, ticks: { color: "#64748b", font: { size: 11 } }, border: { display: false } },
+    y: { grid: { color: "#1e2d40" }, ticks: { color: "#64748b", font: { size: 11 } }, border: { display: false } }
+  }
+};
+
+function buildAreaChart() {
+  if (areaChart) areaChart.destroy();
+  const ctx = document.getElementById('areaChart').getContext('2d');
+  const grad = ctx.createLinearGradient(0,0,0,220);
+  grad.addColorStop(0,'rgba(0,229,255,0.25)'); grad.addColorStop(1,'rgba(0,229,255,0)');
+
+  areaChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: monthly.map(m=>m.month),
+      datasets: [{
+        data: monthly.map(m=>m[activeMetric]),
+        borderColor: '#00e5ff', backgroundColor: grad,
+        borderWidth: 2, fill: true, tension: 0.4, pointRadius: 0, pointHoverRadius: 5,
+        pointHoverBackgroundColor: '#00e5ff'
+      }]
+    },
+    options: {
+      ...chartDefaults,
+      scales: {
+        ...chartDefaults.scales,
+        y: { ...chartDefaults.scales.y, ticks: { ...chartDefaults.scales.y.ticks,
+          callback: v => activeMetric==='revenue' ? fmt(v) : fmtN(v)
+        }}
+      }
+    }
+  });
+}
+
+function buildBarChart() {
+  if (barChart) barChart.destroy();
+  const ctx = document.getElementById('barChart').getContext('2d');
+  barChart = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: monthly.map(m=>m.month),
+      datasets: [{
+        data: monthly.map(m=>m.revenue),
+        backgroundColor: monthly.map((_,i)=> i===monthly.length-1 ? '#00e5ff' : 'rgba(0,229,255,0.35)'),
+        borderRadius: 4, borderSkipped: false,
+      }]
+    },
+    options: {
+      ...chartDefaults,
+      scales: {
+        ...chartDefaults.scales,
+        y: { ...chartDefaults.scales.y, ticks: { ...chartDefaults.scales.y.ticks, callback: fmt } }
+      }
+    }
+  });
+}
+
+function buildPieChart() {
+  if (pieChart) pieChart.destroy();
+  const ctx = document.getElementById('pieChart').getContext('2d');
+  pieChart = new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels: regions.map(r=>r.region),
+      datasets: [{ data: regions.map(r=>r.value), backgroundColor: PIE_COLORS, borderWidth: 0, hoverOffset: 6 }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: true, cutout: '60%',
+      plugins: {
+        legend: { display: false },
+        tooltip: { ...chartDefaults.plugins.tooltip, callbacks: { label: ctx => ` ${ctx.label}: ${ctx.raw}%` } }
+      }
+    }
+  });
+
+  document.getElementById('regionList').innerHTML = regions.map((r,i)=>`
+    <div class="region-row">
+      <span class="region-name"><span class="region-dot" style="background:${PIE_COLORS[i]}"></span>${r.region}</span>
+      <span class="region-val">${r.value}%</span>
+    </div>
+  `).join('');
+}
+
+function switchChart(metric, btn) {
+  activeMetric = metric;
+  document.querySelectorAll('.toggle-btns .btn-filter').forEach(b => b.className = 'btn-filter');
+  btn.classList.add('active-accent');
+  buildAreaChart();
+}
+
+// ── Product Table ─────────────────────────────────────────────────────────────
+let activeCategory = 'All';
+
+function renderCatFilters() {
+  const cats = ['All', ...new Set(products.map(p=>p.category))];
+  document.getElementById('catFilters').innerHTML = cats.map(c=>`
+    <button class="btn-filter ${c===activeCategory?'active-green':''}" onclick="setCategory('${c}',this)">${c}</button>
+  `).join('');
+}
+
+function setCategory(cat) {
+  activeCategory = cat;
+  renderCatFilters();
+  renderTable();
+}
+
+function renderTable() {
+  const sortKey = document.getElementById('sortSelect').value;
+  const filtered = products
+    .filter(p => activeCategory==='All' || p.category===activeCategory)
+    .sort((a,b)=>b[sortKey]-a[sortKey]);
+
+  document.getElementById('productTbody').innerHTML = filtered.map((p,i)=>`
+    <tr>
+      <td class="rank">${String(i+1).padStart(2,'0')}</td>
+      <td class="prod-name">${p.name}</td>
+      <td><span class="badge ${p.category==='Electronics'?'badge-elec':'badge-furn'}">${p.category}</span></td>
+      <td>${fmtN(p.sales)}</td>
+      <td class="revenue-val">${fmt(p.revenue)}</td>
+      <td>
+        <div class="margin-wrap">
+          <div class="margin-track">
+            <div class="margin-fill" style="width:${p.margin}%;background:${p.margin>40?'#00ff9d':'#ffb300'}"></div>
+          </div>
+          <span style="color:${p.margin>40?'#00ff9d':'#ffb300'};font-weight:600">${p.margin}%</span>
+        </div>
+      </td>
+    </tr>
+  `).join('');
+}
+
+// ── CSV Import ────────────────────────────────────────────────────────────────
+function parseCSV(text) {
+  const rows = text.trim().split('\n').map(r=>r.split(',').map(c=>c.trim().replace(/^"|"$/g,'')));
+  const headers = rows[0].map(h=>h.toLowerCase());
+  return rows.slice(1).map(row=>{
+    const obj={};
+    headers.forEach((h,i)=>{ obj[h]=isNaN(row[i])?row[i]:Number(row[i]); });
+    return obj;
+  });
+}
+
+function showMsg(text, ok) {
+  const el = document.getElementById('importMsg');
+  el.textContent = text; el.style.display='block';
+  el.className = 'import-msg ' + (ok?'ok':'err');
+  setTimeout(()=>el.style.display='none', 4000);
+}
+
+function handleFile(e) {
+  const file = e.target.files[0]; if(!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try {
+      const parsed = parseCSV(ev.target.result);
+      if (parsed[0]?.month && parsed[0]?.revenue) {
+        monthly = parsed;
+        showMsg(`✓ Loaded ${parsed.length} monthly rows from ${file.name}`, true);
+        buildAreaChart(); buildBarChart(); renderKPIs();
+      } else if (parsed[0]?.name && parsed[0]?.revenue) {
+        products = parsed;
+        showMsg(`✓ Loaded ${parsed.length} product rows from ${file.name}`, true);
+        renderCatFilters(); renderTable();
+      } else {
+        showMsg('⚠ CSV columns not recognized. Use: month/revenue or name/revenue/sales', false);
+      }
+    } catch { showMsg('✗ Parse error — check CSV format', false); }
+  };
+  reader.readAsText(file); e.target.value='';
+}
+
+function downloadSampleCSV() {
+  const csv = "month,revenue,orders,returns\n" +
+    monthly.map(r=>`${r.month},${r.revenue},${r.orders},${r.returns}`).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
+  a.download = 'sample_monthly.csv'; a.click();
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+renderKPIs();
+buildAreaChart();
+buildBarChart();
+buildPieChart();
+renderCatFilters();
+renderTable();
+</script>
+</body>
+</html>
